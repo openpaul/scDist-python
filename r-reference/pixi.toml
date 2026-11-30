@@ -12,4 +12,11 @@ r-ashr = "*"
 r-jsonlite = "*"
 
 [tasks]
-reference = "Rscript run_scdist.R"
+# Rscript run_scdist.R <input_dir> <output.json>  (driven by tests/r_bridge.py)
+harness = "Rscript run_scdist.R"
+# minimal reproductions of upstream issues (see README)
+bugs = "Rscript bug_repros.R"
+# regenerate tests/data/*.json from the upstream R code
+regenerate = { cmd = "uv run python tests/generate_reference.py", cwd = ".." }
+# full Python test-suite incl. live comparisons against R
+test = { cmd = "uv run pytest", cwd = ".." }
