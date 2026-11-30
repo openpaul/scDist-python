@@ -23,6 +23,7 @@ from . import _numderiv
 
 BOUNDARY_TOL = 1e-5  # lme4::lmerControl(boundary.tol)
 THETA_MAX = 1e4  # sd(random effect) / sd(residual); far beyond realistic values
+THETA_GRID = np.concatenate([[0.0], np.logspace(-4, 4, 41)])  # initial grid for 1-d fits
 
 
 @dataclass
@@ -164,6 +165,9 @@ class RandomInterceptLMM:
                 return np.inf
             return val if np.isfinite(val) else np.inf
 
+        if self.nf == 1:
+            return self._fit_theta_1d(f)
+
         bounds = [(0.0, THETA_MAX)] * self.nf
         candidates = []
         for start in (np.ones(self.nf), np.full(self.nf, 0.1)):
@@ -198,19 +202,12 @@ class RandomInterceptLMM:
         )
         if res.fun <= fbest:
             theta, fbest = np.asarray(res.x, dtype=float), res.fun
-        # polish 1-d problems with a bracketed scalar search
-        if self.nf == 1 and theta[0] > BOUNDARY_TOL:
-            hi = max(4 * theta[0], 1.0)
-            r = optimize.minimize_scalar(
-                lambda t: f(np.array([t])),
-                bounds=(0.0, hi),
-                method="bounded",
-                options={"xatol": 1e-12},
-            )
-            if r.fun <= fbest:
-                theta, fbest = np.array([r.x]), r.fun
-        # lme4 boundary check: snap parameters close to 0 onto the boundary
-        for k in range(self.nf):
+        return self._snap_boundary(f, theta, fbest)
+
+    @staticmethod
+    def _snap_boundary(f, theta, fbest):
+        """lme4 boundary check: snap parameters close to 0 onto the boundary."""
+        for k in range(theta.size):
             if theta[k] < BOUNDARY_TOL:
                 t0 = theta.copy()
                 t0[k] = 0.0
@@ -218,6 +215,18 @@ class RandomInterceptLMM:
                 if f0 <= fbest:
                     theta, fbest = t0, f0
         return theta
+
+    def _fit_theta_1d(self, f):
+        """Global 1-d search: log-spaced grid over [0, THETA_MAX], then Brent in the best bracket."""
+        grid = THETA_GRID
+        vals = np.array([f(np.array([t])) for t in grid])
+        i = int(np.argmin(vals))
+        lo, hi = grid[max(i - 1, 0)], grid[min(i + 1, grid.size - 1)]
+        r = optimize.minimize_scalar(
+            lambda t: f(np.array([t])), bounds=(lo, hi), method="bounded", options={"xatol": 1e-12, "maxiter": 500}
+        )
+        theta, fbest = (np.array([r.x]), r.fun) if r.fun <= vals[i] else (np.array([grid[i]]), vals[i])
+        return self._snap_boundary(f, theta, fbest)
 
     def fit(self, y: np.ndarray, coef: int = 1) -> CoefFit:
         y = self.stats(y)

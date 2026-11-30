@@ -107,7 +107,7 @@ def _make_formula(fixed: Sequence[str], random: Sequence[str]) -> str:
 # ---------------------------------------------------------------------------
 # PCA (prcomp_irlba(x, n = d): centred, unscaled)
 # ---------------------------------------------------------------------------
-SVD_MAX_ELEMENTS = 4_000_000  # full SVD below this size (n x G); exact and cheap
+SVD_MAX_ELEMENTS = 250_000  # full SVD below this size (n x G); exact and cheap
 GRAM_MAX_DIM = 8_000  # eigendecomposition of the smaller Gram matrix up to this size
 
 
