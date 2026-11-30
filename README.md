@@ -14,14 +14,14 @@ This is an unofficial port and is not affiliated with the original authors. Plea
 Releases are published on GitHub only, not on PyPI.
 
 ```bash
-pip install "scdist @ git+https://github.com/openpaul/scDist-python.git@v0.1.0"
+pip install "scdist @ git+https://github.com/openpaul/scDist-python.git@v0.2.0"
 ```
 
 With pixi (`pixi.toml`, or `[tool.pixi]` in `pyproject.toml`):
 
 ```toml
 [pypi-dependencies]
-scdist = { git = "https://github.com/openpaul/scDist-python", rev = "v0.1.0" }
+scdist = { git = "https://github.com/openpaul/scDist-python", rev = "v0.2.0" }
 ```
 
 Requires Python >= 3.11. Plotting needs matplotlib (the `scdist[plot]` extra).
@@ -63,6 +63,18 @@ data frame.
 
 The posterior draws and the p-value are Monte Carlo estimates. They are seeded with `random_state=0`
 by default, and `n_post` / `n_mc` control the number of draws (1e4 / 1e5, as in R).
+
+For Pearson residuals, remove undetected genes first (scanpy returns NaN for them) and preferably subset to
+highly variable genes, as the paper does:
+
+```python
+sc.pp.filter_genes(adata, min_counts=1)
+sc.experimental.pp.highly_variable_genes(adata, flavor="pearson_residuals", n_top_genes=2000, layer="raw")
+adata = adata[:, adata.var["highly_variable"]].copy()
+adata.layers["residuals"] = adata.layers["raw"].copy()
+sc.experimental.pp.normalize_pearson_residuals(adata, layer="residuals")
+scdist.tl.scdist(adata, "condition", "cell_type", "patient", layer="residuals")
+```
 
 Runtime is a few seconds per cell type: one cluster of 20,000 cells x 2,000 genes with `d=20` and a random
 effect takes about 3 s on a laptop.
@@ -117,7 +129,7 @@ uv run pytest
 uv run ruff check . && uv run ruff format --check .
 ```
 
-To release, bump `version` in `pyproject.toml`, commit, then tag and push (`git tag v0.1.0 && git push --tags`).
+To release, bump `version` in `pyproject.toml`, commit, then tag and push (`git tag vX.Y.Z && git push origin vX.Y.Z`).
 CI builds the package and creates the GitHub release.
 
 ## License

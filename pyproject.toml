@@ -1,6 +1,6 @@
 [project]
 name = "scdist"
-version = "0.1.0"
+version = "0.2.0"
 description = "Python port of scDist: robust identification of perturbed cell types in single-cell RNA-seq (Nicol et al., 2024)."
 readme = "README.md"
 license = "MIT"
