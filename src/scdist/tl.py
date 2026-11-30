@@ -43,6 +43,7 @@ def scdist(
     clusters: str,
     random_effects: str | Sequence[str] | None = None,
     *,
+    reference=None,
     layer: str | None = None,
     use_raw: bool = False,
     d: int = 20,
@@ -78,6 +79,8 @@ def scdist(
 
     Parameters
     ----------
+    reference
+        Level of the condition used as the baseline, e.g. ``"healthy"``.
     weights
         Optional non-negative gene weights, an array or the name of a
         column in ``adata.var``.
@@ -101,6 +104,7 @@ def scdist(
         fixed_effects,
         clusters,
         random_effects,
+        reference=reference,
         d=d,
         truncate=truncate,
         min_cells=min_cells,

@@ -111,6 +111,19 @@ def _contrast(name: str, col: _Column, idx: np.ndarray | None = None) -> tuple[s
     return f"{levels[1]} vs {levels[0]}", levels
 
 
+def _set_reference(name: str, col: _Column, reference: Any) -> _Column:
+    """Make ``reference`` the first level (treating a numeric condition as two groups)."""
+    if col.numeric:
+        vals = np.array([int(v) if float(v).is_integer() else v for v in col.values], dtype=object)
+        col = _Column(vals, False, sorted(set(vals.tolist())))
+    present = [lv for lv in col.levels if lv in set(col.values.tolist())]
+    match = [lv for lv in present if lv == reference or str(lv) == str(reference)]
+    if not match:
+        raise ValueError(f"reference {reference!r} is not a level of {name!r}; levels are {present}")
+    ref = match[0]
+    return _Column(col.values, False, [ref] + [lv for lv in col.levels if lv != ref])
+
+
 def _make_formula(fixed: Sequence[str], random: Sequence[str]) -> str:
     rhs = list(fixed) + [f"(1|{r})" for r in random]
     return "y~" + ("+".join(rhs) if rhs else "1")
@@ -289,6 +302,7 @@ def scdist_matrix(
     clusters: str,
     random_effects: str | Sequence[str] | None = None,
     *,
+    reference: Any = None,
     d: int = 20,
     truncate: bool = False,
     min_cells: int = 20,
@@ -310,13 +324,16 @@ def scdist_matrix(
     meta
         Per-cell metadata: pandas or polars DataFrame, or a mapping of arrays.
     fixed_effects
-        Fixed-effect columns; the first is the condition of interest.  For a
-        categorical condition the reported effect is that of the first
-        non-reference level (levels sorted, or categories order).
+        Fixed-effect columns; the first is the condition of interest and must
+        be numeric or have exactly two levels.  Further columns are covariates.
     clusters
         Column with the cell-type annotation.
     random_effects
         Columns used as random intercepts, typically the sample/patient id.
+    reference
+        Level of the condition used as the baseline (e.g. ``"healthy"``); the
+        other level is compared against it. Without it the first level
+        (sorted, or the Categorical order) is the reference.
     d, truncate, min_cells, weights
         As in R (``min.count.per.cell`` is ``min_cells``).
     n_post, n_mc
@@ -353,6 +370,8 @@ def scdist_matrix(
     rng = random_state if isinstance(random_state, np.random.Generator) else np.random.default_rng(random_state)
 
     fixed_cols = [(f, _get_column(meta, f)) for f in fixed]
+    if reference is not None:
+        fixed_cols[0] = (fixed[0], _set_reference(fixed[0], fixed_cols[0][1], reference))
     contrast, cond_levels = _contrast(*fixed_cols[0])
     if len(cond_levels) > 2:
         raise ValueError(
@@ -432,6 +451,7 @@ def scdist_matrix(
     res.insert(4, "fdr", _bh(res["pval"].to_numpy()))
     params = dict(
         contrast=contrast,
+        reference=str(cond_levels[0]) if cond_levels else "",
         fixed_effects=fixed,
         random_effects=random,
         clusters=clusters,

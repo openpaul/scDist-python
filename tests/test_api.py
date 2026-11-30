@@ -265,3 +265,28 @@ def test_to_obs(adata):
     assert a.obs["scdist_dist"].dtype == float
     with pytest.raises(KeyError, match="nope"):
         scdist.to_obs(a, columns="nope")
+
+
+def test_reference_argument(sim, adata):
+    m = sim["meta"].copy()
+    m["cond"] = np.where(m["response"] == 1, "ctrl", "stim")
+    base = scdist.scdist_matrix(sim["Y"], m, "cond", "clusters", "patient", **KW)  # alphabetical: ctrl is reference
+    flipped = scdist.scdist_matrix(sim["Y"], m, "cond", "clusters", "patient", reference="stim", **KW)
+    assert set(flipped.results["contrast"]) == {"ctrl vs stim"}
+    assert flipped.params["reference"] == "stim"
+    np.testing.assert_allclose(flipped.vals["a"].beta, -base.vals["a"].beta, rtol=1e-6)
+    np.testing.assert_allclose(flipped.results["dist_sq_hat"], base.results["dist_sq_hat"], rtol=1e-6)
+    # reference overrides the Categorical order
+    m["cond"] = pd.Categorical(m["cond"], categories=["stim", "ctrl"])
+    r = scdist.scdist_matrix(sim["Y"], m, "cond", "clusters", "patient", reference="ctrl", **KW)
+    pd.testing.assert_frame_equal(r.results, base.results)
+    # numeric 0/1 condition: reference=1 flips the sign of the per-unit effect
+    num = scdist.scdist_matrix(sim["Y"], m, "response", "clusters", "patient", **KW)
+    r1 = scdist.scdist_matrix(sim["Y"], m, "response", "clusters", "patient", reference=1, **KW)
+    assert set(r1.results["contrast"]) == {"0 vs 1"}
+    np.testing.assert_allclose(r1.vals["a"].beta, -num.vals["a"].beta, rtol=1e-6)
+    with pytest.raises(ValueError, match="'nope' is not a level of 'cond'"):
+        scdist.scdist_matrix(sim["Y"], m, "cond", "clusters", reference="nope", **KW)
+    a = adata.copy()
+    scdist.scdist(a, "response", "clusters", "patient", reference=0, **KW)
+    assert a.uns["scdist"]["params"]["contrast"] == "1 vs 0"
