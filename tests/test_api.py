@@ -185,7 +185,11 @@ def test_reproducible_and_seed_dependent(sim):
 def test_dist_sq_se_formulas(base):
     v = base.vals["a"]
     b, s = v.beta, v.beta_sd
-    np.testing.assert_allclose(v.dist_sq_se**2, max(np.sum(4 * (b**2 - s**2) * s**2 + 2 * s**4), 0))
+    var = np.sum(4 * (b**2 - s**2) * s**2 + 2 * s**4)
+    if var >= 0:
+        np.testing.assert_allclose(v.dist_sq_se**2, var)
+    else:
+        assert np.isnan(v.dist_sq_se)
     np.testing.assert_allclose(v.dist_sq_se_r**2, max(np.sum(4 * (b**2 - s**2) * s**2 + 2 * s**2), 0))
 
 

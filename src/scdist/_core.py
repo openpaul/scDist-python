@@ -419,7 +419,8 @@ def _pc_diff(scores, fixed_cols, random_cols, idx, d, truncate, n_post, n_mc, rn
     # Var(bhat^2) = 4 b^2 s^2 + 2 s^4, with b^2 estimated by bhat^2 - s^2
     var_corr = np.sum(4 * (beta**2 - beta_sd**2) * beta_sd**2 + 2 * beta_sd**4)
     var_r = np.sum(4 * (beta**2 - beta_sd**2) * beta_sd**2 + 2 * beta_sd**2)  # R's formula
-    D_se = float(np.sqrt(var_corr)) if var_corr >= 0 else 0.0
+    # the plug-in variance can be negative (b^2 - s^2 < 0 on noisy PCs); report NaN, not 0
+    D_se = float(np.sqrt(var_corr)) if var_corr >= 0 else float("nan")
     D_se_r = float(np.sqrt(var_r)) if var_r >= 0 else 0.0
 
     z2 = (beta / beta_sd) ** 2

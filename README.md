@@ -36,13 +36,13 @@ import scdist
 # adata.obs: condition, patient/sample id and cell type annotation
 scdist.tl.scdist(
     adata,
-    fixed_effects="condition",   # first entry is the condition of interest; more columns = covariates
+    fixed_effects="condition",  # first entry is the condition of interest; more columns = covariates
     clusters="cell_type",
-    random_effects="patient",    # optional; one or more random intercepts
-    d=20,                        # number of PCs per cell type
+    random_effects="patient",  # optional; one or more random intercepts
+    d=20,  # number of PCs per cell type
 )
 
-adata.uns["scdist"]["results"]   # one row per cell type
+adata.uns["scdist"]["results"]  # one row per cell type
 scdist.pl.dist_plot(adata)
 scdist.pl.fdr_dist_plot(adata)
 scdist.pl.dist_genes(adata, "CD8 T")
@@ -92,7 +92,8 @@ Bugs found in the R code (`pixi run --manifest-path r-reference/pixi.toml bugs` 
 1. **Standard error of `D.hat`.** `pcDiff` uses `4*(b^2 - s^2)*s^2 + 2*s^2`. The variance of a squared
    normal estimate needs `2*s^4`, so `vals$D.se` is too large when s < 1 and too small when s > 1 (by about 2x
    at s = 3). Here `dist_sq_se` uses the corrected formula. The R value is kept as `dist_sq_se_r`.
-   This does not affect the main results (distance, CI, p-value).
+   This does not affect the main results (distance, CI, p-value). The plug-in variance can be negative when
+   some PCs are dominated by patient variation (large s). `dist_sq_se` is then NaN, where R reports 0.
 2. **Numeric cluster labels.** `out$vals[[i]]` indexes by position when clusters are numbers. Labels 5 and 7
    give an unnamed list of length 7, and labels starting at 0 make `scDist()` fail. Here results are keyed by
    label.
