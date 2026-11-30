@@ -1,0 +1,15 @@
+[workspace]
+name = "scdist-r-reference"
+channels = ["conda-forge"]
+platforms = ["linux-64", "linux-aarch64", "osx-64", "osx-arm64"]
+
+[dependencies]
+r-base = ">=4.3,<5"
+r-lmertest = "*"
+r-lme4 = "*"
+r-irlba = "*"
+r-ashr = "*"
+r-jsonlite = "*"
+
+[tasks]
+reference = "Rscript run_scdist.R"
