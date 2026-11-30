@@ -85,14 +85,16 @@ def test_sparse_equals_dense(sim, base):
     pd.testing.assert_frame_equal(res.results, base.results, rtol=1e-6)
 
 
-def test_iterative_pca_matches_exact(sim, monkeypatch):
-    Y = sim["Y"][:300]
-    V, S, sd = _core._pca(Y, 8)
+@pytest.mark.parametrize("method", ["gram", "arpack"])
+@pytest.mark.parametrize("rows", [300, 40])  # n > G and n < G (both Gram sides)
+def test_fast_pca_matches_exact(sim, method, rows):
+    Y = sim["Y"][:rows]
+    V, S, sd = _core._pca(Y, 8, method="svd")
     for X in (Y, sparse.csr_matrix(Y)):
-        V2, S2, sd2 = _core._pca(X, 8, exact_max=10)
+        V2, S2, sd2 = _core._pca(X, 8, method=method)
         np.testing.assert_allclose(sd2, sd, rtol=1e-8)
-        np.testing.assert_allclose(np.abs(V2), np.abs(V), atol=1e-6)
-        np.testing.assert_allclose(np.abs(S2), np.abs(S), atol=1e-5)
+        np.testing.assert_allclose(V2, V, atol=1e-6)
+        np.testing.assert_allclose(S2, S, atol=1e-5)
 
 
 def test_polars_meta(sim, base):

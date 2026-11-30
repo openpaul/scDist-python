@@ -9,7 +9,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from scipy import sparse
+from scipy import linalg, sparse
 from scipy.sparse.linalg import LinearOperator, svds
 
 from ._ash import ash
@@ -107,7 +107,17 @@ def _make_formula(fixed: Sequence[str], random: Sequence[str]) -> str:
 # ---------------------------------------------------------------------------
 # PCA (prcomp_irlba(x, n = d): centred, unscaled)
 # ---------------------------------------------------------------------------
-def _pca(X, d: int, exact_max: int = 3000):
+SVD_MAX_ELEMENTS = 4_000_000  # full SVD below this size (n x G); exact and cheap
+GRAM_MAX_DIM = 8_000  # eigendecomposition of the smaller Gram matrix up to this size
+
+
+def _pca(X, d: int, method: str = "auto"):
+    """Top-``d`` PCA of the column-centred matrix.
+
+    ``method``: ``"svd"`` (full SVD), ``"gram"`` (eigh of the smaller Gram
+    matrix, top ``d`` eigenpairs only), ``"arpack"`` (implicitly centred
+    Lanczos), or ``"auto"`` which picks by size.
+    """
     n, G = X.shape
     if d >= min(n, G):
         raise ValueError(f"d = {d} must be smaller than min(n_cells, n_genes) = {min(n, G)} in every cluster")
@@ -117,12 +127,37 @@ def _pca(X, d: int, exact_max: int = 3000):
     else:
         X = np.asarray(X, dtype=float)
         mu = X.mean(axis=0)
+    if method == "auto":
+        if n * G <= SVD_MAX_ELEMENTS:
+            method = "svd"
+        elif min(n, G) <= GRAM_MAX_DIM:
+            method = "gram"
+        else:
+            method = "arpack"
 
-    if min(n, G) <= exact_max:
+    if method == "svd":
         C = (X.toarray() if sparse.issparse(X) else X) - mu
         _, s, Vt = np.linalg.svd(C, full_matrices=False)
         s, V = s[:d], Vt[:d].T
-    else:
+    elif method == "gram":
+        m = min(n, G)
+        if G <= n:  # C'C = X'X - n mu mu'
+            K = X.T @ X
+            K = (K.toarray() if sparse.issparse(K) else K) - n * np.outer(mu, mu)
+        else:  # CC' = XX' - a 1' - 1 a' + (mu.mu) 11',  a = X mu
+            K = X @ X.T
+            K = K.toarray() if sparse.issparse(K) else np.asarray(K)
+            a = np.asarray(X @ mu).ravel()
+            K = K - a[:, None] - a[None, :] + mu @ mu
+        evals, evecs = linalg.eigh(K, subset_by_index=[m - d, m - 1], overwrite_a=True)
+        evals, evecs = evals[::-1], evecs[:, ::-1]
+        s = np.sqrt(np.clip(evals, 0, None))
+        if G <= n:
+            V = evecs
+        else:
+            V = (np.asarray(X.T @ evecs) - np.outer(mu, evecs.sum(axis=0))) / np.where(s > 0, s, 1)
+            V /= np.linalg.norm(V, axis=0)
+    elif method == "arpack":
         ones = np.ones(n)
 
         def mv(v):
@@ -141,6 +176,8 @@ def _pca(X, d: int, exact_max: int = 3000):
         _, s, Vt = svds(op, k=d, v0=np.ones(min(n, G)) / np.sqrt(min(n, G)), tol=1e-10)
         order = np.argsort(s)[::-1]
         s, V = s[order], Vt[order].T
+    else:
+        raise ValueError(f"unknown PCA method {method!r}")
     # deterministic signs: largest absolute loading positive
     sign = np.sign(V[np.argmax(np.abs(V), axis=0), np.arange(V.shape[1])])
     sign[sign == 0] = 1
