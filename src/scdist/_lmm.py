@@ -22,6 +22,7 @@ from scipy import linalg, optimize
 from . import _numderiv
 
 BOUNDARY_TOL = 1e-5  # lme4::lmerControl(boundary.tol)
+THETA_MAX = 1e4  # sd(random effect) / sd(residual); far beyond realistic values
 
 
 @dataclass
@@ -137,20 +138,38 @@ class RandomInterceptLMM:
 
     # -- fitting ------------------------------------------------------------
     def fit_theta(self, y: np.ndarray) -> np.ndarray:
-        f = lambda t: self.reml_profiled(t, y)  # noqa: E731
-        best = None
+        def f(t):
+            try:
+                val = self.reml_profiled(np.asarray(t, dtype=float), y)
+            except np.linalg.LinAlgError:
+                return np.inf
+            return val if np.isfinite(val) else np.inf
+
+        bounds = [(0.0, THETA_MAX)] * self.nf
+        candidates = []
         for start in (np.ones(self.nf), np.full(self.nf, 0.1)):
-            res = optimize.minimize(
-                f,
-                start,
-                method="L-BFGS-B",
-                bounds=[(0.0, None)] * self.nf,
-                options={"ftol": 1e-15, "gtol": 1e-10, "maxiter": 2000},
+            candidates.append(
+                optimize.minimize(
+                    f, start, method="L-BFGS-B", bounds=bounds,
+                    options={"ftol": 1e-15, "gtol": 1e-10, "maxiter": 2000},
+                )
             )
-            if best is None or res.fun < best.fun:
-                best = res
-        theta = np.asarray(best.x, dtype=float)
-        fbest = best.fun
+        candidates.append(
+            optimize.minimize(
+                f, np.ones(self.nf), method="Powell", bounds=bounds,
+                options={"xtol": 1e-10, "ftol": 1e-14, "maxiter": 20000},
+            )
+        )
+        best = min(candidates, key=lambda r: r.fun)
+        theta = np.clip(np.asarray(best.x, dtype=float), 0.0, THETA_MAX)
+        fbest = f(theta)
+        # refine the best candidate with a final gradient-based pass
+        res = optimize.minimize(
+            f, theta, method="L-BFGS-B", bounds=bounds,
+            options={"ftol": 1e-15, "gtol": 1e-11, "maxiter": 2000},
+        )
+        if res.fun <= fbest:
+            theta, fbest = np.asarray(res.x, dtype=float), res.fun
         # polish 1-d problems with a bracketed scalar search
         if self.nf == 1 and theta[0] > BOUNDARY_TOL:
             hi = max(4 * theta[0], 1.0)
