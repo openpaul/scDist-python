@@ -355,12 +355,10 @@ def scdist_matrix(
     fixed_cols = [(f, _get_column(meta, f)) for f in fixed]
     contrast, cond_levels = _contrast(*fixed_cols[0])
     if len(cond_levels) > 2:
-        warnings.warn(
-            f"condition {fixed[0]!r} has {len(cond_levels)} levels {cond_levels}; only {contrast!r} is tested "
-            f"(second level vs the reference). The other levels are included in the model but not compared. "
-            "To choose the comparison, make the column a pandas Categorical with the desired order, "
-            "or subset to two levels.",
-            stacklevel=2,
+        raise ValueError(
+            f"condition {fixed[0]!r} has {len(cond_levels)} levels {cond_levels}; scDist compares two groups. "
+            f"Subset to the two levels you want to compare, e.g. "
+            f"adata[adata.obs[{fixed[0]!r}].isin([{cond_levels[0]!r}, {cond_levels[1]!r}])]."
         )
     random_cols = [(r, _get_column(meta, r)) for r in random]
     cl = _get_column(meta, clusters)
@@ -396,12 +394,6 @@ def scdist_matrix(
             skipped[lab] = "only one sampled level for a fixed or random effect"
             continue
         ct_contrast, _ = _contrast(fixed[0], fixed_cols[0][1], idx)
-        if ct_contrast != contrast:
-            warnings.warn(
-                f"cluster {lab}: a level of {fixed[0]!r} is missing, so {ct_contrast!r} is tested "
-                f"instead of {contrast!r}.",
-                stacklevel=2,
-            )
         V, scores, sdev = _pca(Xs, d)
         if weights is not None:
             # R: pca$x <- normalized_counts.sub %*% (rotation * sqrt(weights)); uncentred

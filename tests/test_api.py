@@ -227,25 +227,16 @@ def _three_level_meta(sim):
     return m
 
 
-def test_multilevel_condition_warns_and_reports_contrast(sim):
+def test_multilevel_condition_raises(sim):
     m = _three_level_meta(sim)
-    with pytest.warns(UserWarning, match=r"has 3 levels .*only 'mild vs healthy' is tested"):
-        res = scdist.scdist_matrix(sim["Y"], m, "disease", "clusters", "patient", **KW)
-    assert set(res.results["contrast"]) == {"mild vs healthy"}
-    assert res.params["contrast"] == "mild vs healthy"
-    m["disease"] = pd.Categorical(m["disease"], categories=["severe", "healthy", "mild"])
-    with pytest.warns(UserWarning, match="'healthy vs severe'"):
-        res = scdist.scdist_matrix(sim["Y"], m, "disease", "clusters", "patient", **KW)
-    assert set(res.results["contrast"]) == {"healthy vs severe"}
-
-
-def test_missing_level_in_one_cluster_warns(sim):
-    m = _three_level_meta(sim)
-    keep = ~((m["clusters"] == "b") & (m["disease"] == "mild")).to_numpy()
-    with pytest.warns(UserWarning, match=r"cluster b: .*'severe vs healthy' is tested instead of 'mild vs healthy'"):
-        res = scdist.scdist_matrix(sim["Y"][keep], m[keep], "disease", "clusters", "patient", **KW)
-    assert res.results.loc["b", "contrast"] == "severe vs healthy"
-    assert res.results.loc["a", "contrast"] == "mild vs healthy"
+    with pytest.raises(ValueError, match=r"has 3 levels .*compares two groups.*isin"):
+        scdist.scdist_matrix(sim["Y"], m, "disease", "clusters", "patient", **KW)
+    # subsetting to two levels works, even if the Categorical keeps the unused category
+    m["disease"] = pd.Categorical(m["disease"], categories=["healthy", "mild", "severe"])
+    keep = m["disease"].isin(["healthy", "severe"]).to_numpy()
+    res = scdist.scdist_matrix(sim["Y"][keep], m[keep], "disease", "clusters", "patient", **KW)
+    assert set(res.results["contrast"]) == {"severe vs healthy"}
+    assert res.params["contrast"] == "severe vs healthy"
 
 
 def test_two_level_and_numeric_condition_do_not_warn(sim):
@@ -257,3 +248,20 @@ def test_two_level_and_numeric_condition_do_not_warn(sim):
         r2 = scdist.scdist_matrix(sim["Y"], m, "response", "clusters", "patient", **KW)
     assert set(r1.results["contrast"]) == {"stim vs ctrl"}
     assert set(r2.results["contrast"]) == {"response (per unit)"}
+
+
+def test_to_obs(adata):
+    a = adata.copy()
+    a.obs.loc[a.obs["clusters"] == "c", "response"] = 1  # cluster c gets skipped
+    with pytest.warns(UserWarning, match="Skipping cluster c"):
+        scdist.scdist(a, "response", "clusters", "patient", **KW)
+    names = scdist.to_obs(a, columns=["dist", "fdr", "contrast"])
+    assert names == ["scdist_dist", "scdist_fdr", "scdist_contrast"]
+    res = a.uns["scdist"]["results"]
+    for ct in ("a", "b"):
+        cells = a.obs["clusters"] == ct
+        assert np.all(a.obs.loc[cells, "scdist_dist"] == res.loc[ct, "dist"])
+    assert a.obs.loc[a.obs["clusters"] == "c", "scdist_dist"].isna().all()
+    assert a.obs["scdist_dist"].dtype == float
+    with pytest.raises(KeyError, match="nope"):
+        scdist.to_obs(a, columns="nope")
