@@ -52,6 +52,13 @@ def ols(X: np.ndarray, Y: np.ndarray, coef: int = 1) -> list[CoefFit]:
     ]
 
 
+@dataclass
+class _YStats:
+    Zty: np.ndarray
+    Xty: np.ndarray
+    yty: float
+
+
 class RandomInterceptLMM:
     """REML fit of ``y = X beta + Z b + e`` with independent random intercepts.
 
@@ -80,39 +87,47 @@ class RandomInterceptLMM:
         self.codes = [c + o for c, o in zip(codes_all, offsets)]
         self.fac = np.asarray(fac)
         self.nf = len(groups)
-        self.ZtZ = np.zeros((self.q, self.q))
+        q = self.q
+        self.ZtZ = np.zeros((q, q))
         for ci in self.codes:
             for cj in self.codes:
-                np.add.at(self.ZtZ, (ci, cj), 1.0)
+                self.ZtZ += np.bincount(ci * q + cj, minlength=q * q).reshape(q, q)
         self.ZtX = self._Zt(self.X)
         self.XtX = self.X.T @ self.X
+        self._eye_q = np.eye(q)
 
     def _Zt(self, M: np.ndarray) -> np.ndarray:
         """Z' M for M of shape (n,) or (n, k), using the integer codes."""
         M2 = M.reshape(self.n, -1)
         out = np.zeros((self.q, M2.shape[1]))
         for c in self.codes:
-            np.add.at(out, c, M2)
+            for j in range(M2.shape[1]):
+                out[:, j] += np.bincount(c, weights=M2[:, j], minlength=self.q)
         return out.reshape((self.q, *M.shape[1:]))
 
-    def _Z(self, v: np.ndarray) -> np.ndarray:
-        return sum(v[c] for c in self.codes)
+    def stats(self, y: np.ndarray) -> _YStats:
+        """Sufficient statistics of a response; all REML quantities depend on y only through these."""
+        y = np.asarray(y, dtype=float)
+        return _YStats(Zty=self._Zt(y), Xty=self.X.T @ y, yty=float(y @ y))
+
+    def _as_stats(self, y) -> _YStats:
+        return y if isinstance(y, _YStats) else self.stats(y)
 
     # -- core linear algebra, lme4's PLS ------------------------------------
-    def _solve(self, theta: np.ndarray, y: np.ndarray):
+    def _solve(self, theta: np.ndarray, y):
+        """Penalised least squares at ``theta``; cost independent of n."""
+        st = self._as_stats(y)
         lam = theta[self.fac]
-        q = lam.size
-        A = (lam[:, None] * self.ZtZ * lam[None, :]) + np.eye(q)
+        A = (lam[:, None] * self.ZtZ * lam[None, :]) + self._eye_q
         Lc = np.linalg.cholesky(A)
-        RZX = linalg.solve_triangular(Lc, lam[:, None] * self.ZtX, lower=True)
+        RZX = linalg.solve_triangular(Lc, lam[:, None] * self.ZtX, lower=True, check_finite=False)
         M = self.XtX - RZX.T @ RZX
         RXt = np.linalg.cholesky(M)  # lower; RX = RXt.T
-        cu = linalg.solve_triangular(Lc, lam * self._Zt(y), lower=True)
-        cb = linalg.solve_triangular(RXt, self.X.T @ y - RZX.T @ cu, lower=True)
-        beta = linalg.solve_triangular(RXt.T, cb, lower=False)
-        u = linalg.solve_triangular(Lc.T, cu - RZX @ beta, lower=False)
-        resid = y - self.X @ beta - self._Z(lam * u)
-        pwrss = resid @ resid + u @ u
+        cu = linalg.solve_triangular(Lc, lam * st.Zty, lower=True, check_finite=False)
+        cb = linalg.solve_triangular(RXt, st.Xty - RZX.T @ cu, lower=True, check_finite=False)
+        beta = linalg.solve_triangular(RXt.T, cb, lower=False, check_finite=False)
+        # penalised weighted RSS: ||y - X beta - Z Lambda u||^2 + ||u||^2
+        pwrss = st.yty - cu @ cu - cb @ cb
         ldL2 = 2 * np.sum(np.log(np.abs(np.diag(Lc))))
         ldRX2 = 2 * np.sum(np.log(np.abs(np.diag(RXt))))
         return beta, pwrss, ldL2, ldRX2, RXt
@@ -120,6 +135,8 @@ class RandomInterceptLMM:
     def reml_profiled(self, theta: np.ndarray, y: np.ndarray) -> float:
         _, pwrss, ldL2, ldRX2, _ = self._solve(theta, y)
         nmp = self.n - self.p
+        if pwrss <= 0:
+            return np.inf
         return ldL2 + ldRX2 + nmp * (1 + np.log(2 * np.pi * pwrss / nmp))
 
     def deviance_vp(self, varpar: np.ndarray, y: np.ndarray) -> float:
@@ -138,6 +155,8 @@ class RandomInterceptLMM:
 
     # -- fitting ------------------------------------------------------------
     def fit_theta(self, y: np.ndarray) -> np.ndarray:
+        y = self._as_stats(y)
+
         def f(t):
             try:
                 val = self.reml_profiled(np.asarray(t, dtype=float), y)
@@ -201,7 +220,7 @@ class RandomInterceptLMM:
         return theta
 
     def fit(self, y: np.ndarray, coef: int = 1) -> CoefFit:
-        y = np.asarray(y, dtype=float)
+        y = self.stats(y)
         theta = self.fit_theta(y)
         beta, pwrss, *_ = self._solve(theta, y)
         sigma = np.sqrt(pwrss / (self.n - self.p))
