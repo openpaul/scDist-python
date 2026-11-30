@@ -53,6 +53,7 @@ def _python(name: str, n_post: int = N_POST, n_mc: int = N_MC, seed: int = 0):
             n_post=n_post,
             n_mc=n_mc,
             random_state=seed,
+            keep_scores=True,
         )
 
 
@@ -70,7 +71,9 @@ DET_RTOL = {
     "lm_basic": 1e-10,
     "re_weights": 1e-5,
     "re_irlba": 1e-5,
-    "two_re_covariate": 2e-4,
+    # lme4 stops early on some PCs (e.g. theta = 1.2e-4 where the optimum is 0);
+    # test_reml_optimum_not_worse_than_r checks that our fit is the better one
+    "two_re_covariate": 1e-3,
     "edge": 2e-5,
 }
 
@@ -124,6 +127,26 @@ def test_variance_parameters(name):
         theta_r = np.asarray(rv["theta"], dtype=float).reshape(pv.theta.shape)
         np.testing.assert_allclose(pv.theta, theta_r, atol=50 * DET_RTOL[name])
         np.testing.assert_allclose(pv.sigma, _arr(rv["sigma"]), rtol=DET_RTOL[name])
+
+
+@pytest.mark.parametrize("name", [n for n in ALL if SCENARIOS[n].random])
+def test_reml_optimum_not_worse_than_r(name):
+    """Remaining theta differences are lme4 stopping early: our REML deviance is never higher."""
+    from scdist._core import _design_matrix, _get_column
+    from scdist._lmm import RandomInterceptLMM
+
+    sc = SCENARIOS[name]
+    ref, py = load_reference(name), _python(name)
+    _, meta = make_dataset(sc.dataset)
+    meta = scenario_meta(sc, meta)
+    for ct, rv in ref["clusters"].items():
+        pv = py.vals[ct]
+        X, _ = _design_matrix([(f, _get_column(meta, f)) for f in sc.fixed], pv.obs_idx)
+        model = RandomInterceptLMM(X, [meta[g].to_numpy()[pv.obs_idx] for g in sc.random])
+        theta_r = np.asarray(rv["theta"], dtype=float).reshape(pv.theta.shape)
+        for k in range(pv.theta.shape[0]):
+            y = pv.scores[:, k]
+            assert model.reml_profiled(pv.theta[k], y) <= model.reml_profiled(theta_r[k], y) + 1e-9
 
 
 @pytest.mark.parametrize("name", ALL)

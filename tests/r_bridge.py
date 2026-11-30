@@ -90,7 +90,7 @@ def simulate_dataset(name: str):
             n_pat=9,
             cells_per_pat=25,
             tau=0.7,
-            conditions=["ctrl", "low", "high"],
+            conditions=["ctrl", "stim"],
             extra=extra,
         )
     if name == "edge":
@@ -139,7 +139,7 @@ SCENARIOS = {
             ["condition", "batch_num"],
             random=["patient", "lane"],
             numeric=["batch_num"],
-            factors={"condition": ["ctrl", "low", "high"]},
+            factors={"condition": ["stim", "ctrl"]},  # non-alphabetical reference
             d=8,
         ),
         Scenario("edge", "edge", ["condition"], random=["patient"], d=6),
