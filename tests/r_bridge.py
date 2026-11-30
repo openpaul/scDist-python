@@ -54,6 +54,25 @@ def _simulate(rng, cell_types, G, n_pat, cells_per_pat, tau, conditions, extra=N
 
 
 def make_dataset(name: str):
+    """Load the committed dataset ``name`` (or simulate it if missing)."""
+    npz = DATA_DIR / f"dataset_{name}.npz"
+    if npz.exists():
+        Y = np.load(npz)["Y"].astype(np.float64)
+        meta = pd.read_csv(DATA_DIR / f"dataset_{name}.csv", dtype=str, keep_default_na=False)
+        if "batch_num" in meta:
+            meta["batch_num"] = meta["batch_num"].astype(float)
+        return Y, meta
+    return simulate_dataset(name)
+
+
+def save_dataset(name: str) -> None:
+    Y, meta = simulate_dataset(name)
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(DATA_DIR / f"dataset_{name}.npz", Y=Y.astype(np.float32))
+    meta.to_csv(DATA_DIR / f"dataset_{name}.csv", index=False)
+
+
+def simulate_dataset(name: str):
     rng = np.random.default_rng({"sim": 11, "complex": 22, "edge": 33}[name])
     if name == "sim":
         return _simulate(
