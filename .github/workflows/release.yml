@@ -1,0 +1,43 @@
+name: Release
+
+# Push a tag "vX.Y.Z" matching the version in pyproject.toml to publish a
+# GitHub release with sdist + wheel attached.  Not published to PyPI; install with
+#   pip install "scdist @ git+https://github.com/openpaul/scDist-python.git@vX.Y.Z"
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - name: Check tag matches package version
+        run: |
+          version=$(uv version --short)
+          if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match pyproject version ${version}"
+            exit 1
+          fi
+      - run: uv sync --locked
+      - run: uv run ruff check . && uv run ruff format --check .
+      - run: uv run pytest -m "not r"
+      - run: uv build
+      - name: Test install from the built wheel
+        run: |
+          uv venv /tmp/venv
+          uv pip install --python /tmp/venv dist/*.whl
+          /tmp/venv/bin/python -c "import scdist; print(scdist.__version__)"
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/* \
+            --title "scdist ${GITHUB_REF_NAME}" \
+            --generate-notes \
+            --verify-tag

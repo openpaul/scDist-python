@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: ruff (lint + format)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - run: uv run --only-group dev ruff check --output-format=github .
+      - run: uv run --only-group dev ruff format --check .
+
+  test:
+    name: tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          python-version: ${{ matrix.python }}
+      - run: uv sync --locked
+      # compares against the committed R reference outputs; live R runs are in the job below
+      - run: uv run pytest -m "not r"
+
+  test-lowest:
+    name: tests (lowest direct dependencies)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          python-version: "3.11"
+      - run: uv run --isolated --python 3.11 --resolution lowest-direct --with "pytest>=8,<10" --with "matplotlib>=3.7,<4" --with "h5py>=3.9,<4" --no-dev pytest -m "not r" -p no:cacheprovider
+
+  r-comparison:
+    name: live comparison against upstream R (pixi)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - uses: prefix-dev/setup-pixi@v0.11
+        with:
+          manifest-path: r-reference/pixi.toml
+          cache: true
+      - run: uv sync --locked
+      - name: upstream bug reproductions
+        run: pixi run --manifest-path r-reference/pixi.toml bugs
+      - name: tests incl. live R runs
+        run: uv run pytest -m r
+      - name: R reference outputs are reproducible
+        run: |
+          uv run python tests/generate_reference.py
+          uv run pytest tests/test_r_reference.py
