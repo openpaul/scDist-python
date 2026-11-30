@@ -1,0 +1,197 @@
+"""Linear models and random-intercept linear mixed models.
+
+Replicates what scDist obtains from ``lm`` and ``lmerTest::lmer(REML = TRUE)``
+for formulas of the form ``y ~ f1 + f2 + ... + (1|r1) + (1|r2) ...``:
+the coefficient, its standard error and its degrees of freedom (``n - p`` for
+``lm``; Satterthwaite for ``lmer``).
+
+The mixed model follows the lme4 formulation: relative covariance factor
+``Lambda = diag(theta_r)`` per grouping factor, the profiled REML criterion is
+minimised over ``theta >= 0``, and Satterthwaite's df use lmerTest's recipe:
+numerical Hessian of the *non-profiled* REML deviance in ``(theta, sigma)`` and
+the numerical Jacobian of ``Var(beta)`` w.r.t. the same parameters.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+from scipy import linalg, optimize
+
+from . import _numderiv
+
+BOUNDARY_TOL = 1e-5  # lme4::lmerControl(boundary.tol)
+
+
+@dataclass
+class CoefFit:
+    """Statistics for one coefficient (the second column of the design)."""
+
+    estimate: float
+    std_error: float
+    df: float
+    theta: np.ndarray | None = None
+    sigma: float | None = None
+
+
+def ols(X: np.ndarray, Y: np.ndarray, coef: int = 1) -> list[CoefFit]:
+    """OLS for every column of ``Y``; mirrors ``summary(lm(...))$coefficients``."""
+    n, p = X.shape
+    Q, R = np.linalg.qr(X)
+    B = linalg.solve_triangular(R, Q.T @ Y)
+    resid = Y - X @ B
+    sigma2 = np.sum(resid**2, axis=0) / (n - p)
+    Rinv = linalg.solve_triangular(R, np.eye(p))
+    xtx_inv_cc = np.sum(Rinv[coef] ** 2)
+    se = np.sqrt(sigma2 * xtx_inv_cc)
+    return [
+        CoefFit(estimate=float(B[coef, j]), std_error=float(se[j]), df=float(n - p), sigma=float(np.sqrt(sigma2[j])))
+        for j in range(Y.shape[1])
+    ]
+
+
+class RandomInterceptLMM:
+    """REML fit of ``y = X beta + Z b + e`` with independent random intercepts.
+
+    Parameters
+    ----------
+    X
+        ``n x p`` fixed-effects design.
+    groups
+        list of integer-coded grouping factors (each length ``n``).
+    """
+
+    def __init__(self, X: np.ndarray, groups: list[np.ndarray]):
+        self.X = np.asarray(X, dtype=float)
+        n, p = self.X.shape
+        self.n, self.p = n, p
+        offsets, codes_all, fac = [], [], []
+        off = 0
+        for r, codes in enumerate(groups):
+            _, inv = np.unique(np.asarray(codes), return_inverse=True)
+            q = int(inv.max()) + 1
+            codes_all.append(inv)
+            offsets.append(off)
+            fac.extend([r] * q)
+            off += q
+        self.q = off
+        self.codes = [c + o for c, o in zip(codes_all, offsets)]
+        self.fac = np.asarray(fac)
+        self.nf = len(groups)
+        self.ZtZ = np.zeros((self.q, self.q))
+        for ci in self.codes:
+            for cj in self.codes:
+                np.add.at(self.ZtZ, (ci, cj), 1.0)
+        self.ZtX = self._Zt(self.X)
+        self.XtX = self.X.T @ self.X
+
+    def _Zt(self, M: np.ndarray) -> np.ndarray:
+        """Z' M for M of shape (n,) or (n, k), using the integer codes."""
+        M2 = M.reshape(self.n, -1)
+        out = np.zeros((self.q, M2.shape[1]))
+        for c in self.codes:
+            np.add.at(out, c, M2)
+        return out.reshape((self.q,) + M.shape[1:])
+
+    def _Z(self, v: np.ndarray) -> np.ndarray:
+        return sum(v[c] for c in self.codes)
+
+    # -- core linear algebra, lme4's PLS ------------------------------------
+    def _solve(self, theta: np.ndarray, y: np.ndarray):
+        lam = theta[self.fac]
+        q = lam.size
+        A = (lam[:, None] * self.ZtZ * lam[None, :]) + np.eye(q)
+        Lc = np.linalg.cholesky(A)
+        RZX = linalg.solve_triangular(Lc, lam[:, None] * self.ZtX, lower=True)
+        M = self.XtX - RZX.T @ RZX
+        RXt = np.linalg.cholesky(M)  # lower; RX = RXt.T
+        cu = linalg.solve_triangular(Lc, lam * self._Zt(y), lower=True)
+        cb = linalg.solve_triangular(RXt, self.X.T @ y - RZX.T @ cu, lower=True)
+        beta = linalg.solve_triangular(RXt.T, cb, lower=False)
+        u = linalg.solve_triangular(Lc.T, cu - RZX @ beta, lower=False)
+        resid = y - self.X @ beta - self._Z(lam * u)
+        pwrss = resid @ resid + u @ u
+        ldL2 = 2 * np.sum(np.log(np.abs(np.diag(Lc))))
+        ldRX2 = 2 * np.sum(np.log(np.abs(np.diag(RXt))))
+        return beta, pwrss, ldL2, ldRX2, RXt
+
+    def reml_profiled(self, theta: np.ndarray, y: np.ndarray) -> float:
+        _, pwrss, ldL2, ldRX2, _ = self._solve(theta, y)
+        nmp = self.n - self.p
+        return ldL2 + ldRX2 + nmp * (1 + np.log(2 * np.pi * pwrss / nmp))
+
+    def deviance_vp(self, varpar: np.ndarray, y: np.ndarray) -> float:
+        """lmerTest:::devfun_vp (REML)."""
+        theta, sigma2 = varpar[:-1], varpar[-1] ** 2
+        _, pwrss, ldL2, ldRX2, _ = self._solve(theta, y)
+        dev = ldL2 + pwrss / sigma2 + self.n * np.log(2 * np.pi * sigma2)
+        return dev + ldRX2 - self.p * np.log(2 * np.pi * sigma2)
+
+    def covbeta(self, varpar: np.ndarray, y: np.ndarray) -> np.ndarray:
+        """lmerTest:::get_covbeta."""
+        theta, sigma = varpar[:-1], varpar[-1]
+        *_, RXt = self._solve(theta, y)
+        RXi = linalg.solve_triangular(RXt.T, np.eye(self.p), lower=False)
+        return sigma**2 * (RXi @ RXi.T)
+
+    # -- fitting ------------------------------------------------------------
+    def fit_theta(self, y: np.ndarray) -> np.ndarray:
+        f = lambda t: self.reml_profiled(t, y)  # noqa: E731
+        best = None
+        for start in (np.ones(self.nf), np.full(self.nf, 0.1)):
+            res = optimize.minimize(
+                f,
+                start,
+                method="L-BFGS-B",
+                bounds=[(0.0, None)] * self.nf,
+                options={"ftol": 1e-15, "gtol": 1e-10, "maxiter": 2000},
+            )
+            if best is None or res.fun < best.fun:
+                best = res
+        theta = np.asarray(best.x, dtype=float)
+        fbest = best.fun
+        # polish 1-d problems with a bracketed scalar search
+        if self.nf == 1 and theta[0] > BOUNDARY_TOL:
+            hi = max(4 * theta[0], 1.0)
+            r = optimize.minimize_scalar(
+                lambda t: f(np.array([t])), bounds=(0.0, hi), method="bounded",
+                options={"xatol": 1e-12},
+            )
+            if r.fun <= fbest:
+                theta, fbest = np.array([r.x]), r.fun
+        # lme4 boundary check: snap parameters close to 0 onto the boundary
+        for k in range(self.nf):
+            if theta[k] < BOUNDARY_TOL:
+                t0 = theta.copy()
+                t0[k] = 0.0
+                f0 = f(t0)
+                if f0 <= fbest:
+                    theta, fbest = t0, f0
+        return theta
+
+    def fit(self, y: np.ndarray, coef: int = 1) -> CoefFit:
+        y = np.asarray(y, dtype=float)
+        theta = self.fit_theta(y)
+        beta, pwrss, *_ = self._solve(theta, y)
+        sigma = np.sqrt(pwrss / (self.n - self.p))
+        varpar = np.concatenate([theta, [sigma]])
+        vcov = self.covbeta(varpar, y)
+        var_con = vcov[coef, coef]
+
+        h = _numderiv.hessian(lambda vp: self.deviance_vp(vp, y), varpar)
+        evals, evecs = np.linalg.eigh(h)
+        pos = evals > 1e-8
+        h_inv = (evecs[:, pos] / evals[pos]) @ evecs[:, pos].T
+        vcov_varpar = 2 * h_inv
+        jac = _numderiv.jacobian(lambda vp: self.covbeta(vp, y).ravel(), varpar)
+        grad = jac[coef * self.p + coef]
+        satt_denom = grad @ vcov_varpar @ grad
+        ddf = 2 * var_con**2 / satt_denom
+        return CoefFit(
+            estimate=float(beta[coef]),
+            std_error=float(np.sqrt(var_con)),
+            df=float(ddf),
+            theta=theta,
+            sigma=float(sigma),
+        )
