@@ -22,6 +22,9 @@ dependencies = [
 
 [project.optional-dependencies]
 plot = ["matplotlib>=3.7,<4"]
+polars = [
+    "polars>=1.0,<2",
+]
 
 [project.urls]
 Upstream = "https://github.com/phillipnicol/scDist"
@@ -32,6 +35,7 @@ dev = [
     "pytest>=8,<10",
     "matplotlib>=3.7,<4",
     "h5py>=3.9,<4",
+    "polars>=1.0,<2",
 ]
 
 [build-system]

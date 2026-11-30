@@ -209,9 +209,9 @@ class ScDistResult:
     def to_polars(self):
         import polars as pl
 
-        df = self.results.reset_index(names="cluster")
-        df["cluster"] = df["cluster"].astype(str)
-        return pl.from_pandas(df)
+        cols = {"cluster": [str(c) for c in self.results.index]}
+        cols.update({c: self.results[c].to_numpy() for c in self.results.columns})
+        return pl.DataFrame(cols)
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"ScDistResult(design={self.design!r}, n_clusters={len(self.vals)})\n{self.results}"
