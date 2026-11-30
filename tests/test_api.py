@@ -207,3 +207,14 @@ def test_plots(adata, base):
             scdist.pl.fdr_dist_plot(obj)
             scdist.pl.plot_betas(obj, "a")
             scdist.pl.dist_genes(obj, "a", num_genes=3)
+
+
+@pytest.mark.parametrize("as_sparse", [False, True])
+def test_nonfinite_values_give_clear_error(sim, as_sparse):
+    Y = sim["Y"].copy()
+    Y[:, [3, 7]] = np.nan  # e.g. Pearson residuals of genes with zero counts
+    Y[0, 9] = np.inf
+    X = sparse.csr_matrix(Y) if as_sparse else Y
+    genes = [f"gene{i}" for i in range(Y.shape[1])]
+    with pytest.raises(ValueError, match=r"3 gene\(s\): gene3, gene7, gene9.*filter_genes"):
+        scdist.scdist_matrix(X, sim["meta"], "response", "clusters", gene_names=genes, **KW)

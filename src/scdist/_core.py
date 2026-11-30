@@ -354,6 +354,7 @@ def scdist_matrix(
 
     if sparse.issparse(X):
         X = sparse.csr_matrix(X)
+    _check_finite(X, gene_names)
 
     vals: dict[Any, ClusterFit] = {}
     skipped: dict[Any, str] = {}
@@ -426,6 +427,26 @@ def scdist_matrix(
         gene_names=gene_names,
         skipped=skipped,
         params=params,
+    )
+
+
+def _check_finite(X, gene_names: np.ndarray) -> None:
+    """Raise a helpful error if the expression matrix contains NaN/inf."""
+    if sparse.issparse(X):
+        if np.isfinite(X.data).all():
+            return
+        bad = np.unique(X.indices[~np.isfinite(X.data)])
+    else:
+        # a column sum is non-finite iff the column has a NaN/inf (no n x G temporary)
+        colsum = np.asarray(X.sum(axis=0, dtype=np.float64)).ravel()
+        if np.isfinite(colsum).all():
+            return
+        bad = np.flatnonzero(~np.isfinite(colsum))
+    shown = ", ".join(map(str, gene_names[bad[:5]])) + (", ..." if bad.size > 5 else "")
+    raise ValueError(
+        f"expression matrix contains NaN or infinite values in {bad.size} gene(s): {shown}. "
+        "Pearson residuals are NaN for genes with zero counts in all cells; remove them before "
+        "normalising, e.g. sc.pp.filter_genes(adata, min_counts=1), or subset to highly variable genes."
     )
 
 
