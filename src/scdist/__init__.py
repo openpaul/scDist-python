@@ -14,7 +14,7 @@ from importlib.metadata import PackageNotFoundError, version
 from . import pl, tl
 from ._core import ClusterFit, ScDistResult, scdist_matrix
 from .simulate import sim_data
-from .tl import get_result, scdist
+from .tl import get_result, scdist, to_obs
 
 try:
     __version__ = version("scdist")
@@ -30,4 +30,5 @@ __all__ = [
     "scdist_matrix",
     "sim_data",
     "tl",
+    "to_obs",
 ]

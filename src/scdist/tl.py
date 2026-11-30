@@ -171,3 +171,45 @@ def get_result(adata, key: str = "scdist") -> ScDistResult:
         skipped=dict(u.get("skipped", {})),
         params=params,
     )
+
+
+def to_obs(
+    adata,
+    key: str = "scdist",
+    columns: str | Sequence[str] = "dist",
+    prefix: str | None = None,
+) -> list[str]:
+    """Copy per-cell-type results into ``adata.obs`` (e.g. to colour a UMAP).
+
+    Every cell gets the value of its cell type; cells of cell types that were
+    not analysed (too few cells, single level) get NaN.
+
+    Example
+    -------
+    >>> scdist.tl.to_obs(adata)  # adds obs["scdist_dist"]
+    >>> sc.pl.umap(adata, color="scdist_dist")
+
+    Parameters
+    ----------
+    columns
+        Column(s) of the results table, e.g. ``"dist"``, ``["dist", "fdr"]``.
+    prefix
+        Prefix of the new obs columns; defaults to ``key``.
+
+    Returns
+    -------
+    Names of the added obs columns.
+    """
+    u = adata.uns[key]
+    res = u["results"]
+    labels = adata.obs[str(u["params"]["clusters"])].astype(str).to_numpy()
+    cols = [columns] if isinstance(columns, str) else list(columns)
+    names = []
+    for c in cols:
+        if c not in res.columns:
+            raise KeyError(f"{c!r} is not a column of adata.uns[{key!r}]['results']: {list(res.columns)}")
+        name = f"{prefix or key}_{c}"
+        mapped = pd.Series(labels, index=adata.obs_names).map(res[c].to_dict())
+        adata.obs[name] = mapped.astype(float) if pd.api.types.is_numeric_dtype(res[c]) else mapped
+        names.append(name)
+    return names
