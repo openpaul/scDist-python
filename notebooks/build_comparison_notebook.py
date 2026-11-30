@@ -21,7 +21,7 @@ This notebook compares the Python port (`scdist`) with the upstream R package
 
 1. **Reference scenarios** (`tests/data`): small datasets on which the upstream R code was run through
    `r-reference/run_scdist.R`. They cover random effects, no random effects, gene weights, irlba PCA,
-   two crossed random effects with a covariate and a 3-level condition, and skipped clusters.
+   two crossed random effects with a covariate and a non-alphabetical reference level, and skipped clusters.
 2. **README-scale simulation**: 10 cell types, 1000 genes, about 5000 cells, `d = 20`, default irlba PCA.
    Both implementations run live on the same data.
 
