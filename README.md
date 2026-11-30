@@ -64,6 +64,9 @@ data frame.
 The posterior draws and the p-value are Monte Carlo estimates. They are seeded with `random_state=0`
 by default, and `n_post` / `n_mc` control the number of draws (1e4 / 1e5, as in R).
 
+Runtime is a few seconds per cell type: one cluster of 20,000 cells x 2,000 genes with `d=20` and a random
+effect takes about 3 s on a laptop.
+
 ## Validation against R
 
 `r-reference/` contains a pixi environment with R, lme4, lmerTest and ashr, plus the upstream `R/scDist.R`
