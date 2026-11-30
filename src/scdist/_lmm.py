@@ -93,7 +93,7 @@ class RandomInterceptLMM:
         out = np.zeros((self.q, M2.shape[1]))
         for c in self.codes:
             np.add.at(out, c, M2)
-        return out.reshape((self.q,) + M.shape[1:])
+        return out.reshape((self.q, *M.shape[1:]))
 
     def _Z(self, v: np.ndarray) -> np.ndarray:
         return sum(v[c] for c in self.codes)
@@ -150,13 +150,19 @@ class RandomInterceptLMM:
         for start in (np.ones(self.nf), np.full(self.nf, 0.1)):
             candidates.append(
                 optimize.minimize(
-                    f, start, method="L-BFGS-B", bounds=bounds,
+                    f,
+                    start,
+                    method="L-BFGS-B",
+                    bounds=bounds,
                     options={"ftol": 1e-15, "gtol": 1e-10, "maxiter": 2000},
                 )
             )
         candidates.append(
             optimize.minimize(
-                f, np.ones(self.nf), method="Powell", bounds=bounds,
+                f,
+                np.ones(self.nf),
+                method="Powell",
+                bounds=bounds,
                 options={"xtol": 1e-10, "ftol": 1e-14, "maxiter": 20000},
             )
         )
@@ -165,7 +171,10 @@ class RandomInterceptLMM:
         fbest = f(theta)
         # refine the best candidate with a final gradient-based pass
         res = optimize.minimize(
-            f, theta, method="L-BFGS-B", bounds=bounds,
+            f,
+            theta,
+            method="L-BFGS-B",
+            bounds=bounds,
             options={"ftol": 1e-15, "gtol": 1e-11, "maxiter": 2000},
         )
         if res.fun <= fbest:
@@ -174,7 +183,9 @@ class RandomInterceptLMM:
         if self.nf == 1 and theta[0] > BOUNDARY_TOL:
             hi = max(4 * theta[0], 1.0)
             r = optimize.minimize_scalar(
-                lambda t: f(np.array([t])), bounds=(0.0, hi), method="bounded",
+                lambda t: f(np.array([t])),
+                bounds=(0.0, hi),
+                method="bounded",
                 options={"xatol": 1e-12},
             )
             if r.fun <= fbest:

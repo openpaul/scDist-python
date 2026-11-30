@@ -36,6 +36,7 @@ dev = [
     "matplotlib>=3.7,<4",
     "h5py>=3.9,<4",
     "polars>=1.0,<2",
+    "ruff>=0.8,<1",
 ]
 notebook = [
     "ipykernel>=6.25,<8",
@@ -57,3 +58,16 @@ markers = [
     "r: live comparison against the R implementation (needs pixi + the r-reference environment)",
 ]
 addopts = "-ra"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["notebooks/*.ipynb"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "NPY", "RUF"]
+ignore = ["E731", "RUF001", "RUF002", "RUF003", "B905"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E402"]
+"notebooks/*" = ["E501"]

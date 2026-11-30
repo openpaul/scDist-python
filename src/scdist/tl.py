@@ -112,9 +112,7 @@ def scdist(
         verbose=verbose,
     )
     adata.uns[key_added] = result_to_uns(res, store_loadings=store_loadings)
-    beta_hat = pd.DataFrame(
-        {str(ct): v.beta_hat for ct, v in res.vals.items()}, index=pd.Index(genes, dtype=str)
-    )
+    beta_hat = pd.DataFrame({str(ct): v.beta_hat for ct, v in res.vals.items()}, index=pd.Index(genes, dtype=str))
     if not use_raw:
         adata.varm[f"{key_added}_beta_hat"] = beta_hat.to_numpy() if beta_hat.shape[1] else np.zeros((len(genes), 0))
         adata.uns[key_added]["beta_hat_columns"] = np.asarray(list(beta_hat.columns), dtype=str)

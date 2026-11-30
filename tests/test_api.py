@@ -44,7 +44,9 @@ def test_recovers_true_distance(sim):
 
 
 def test_anndata_roundtrip(adata, base, tmp_path):
-    scdist.tl.scdist(adata, "response", "clusters", "patient", layer="dense64", key_added="sd", store_loadings=True, **KW)
+    scdist.tl.scdist(
+        adata, "response", "clusters", "patient", layer="dense64", key_added="sd", store_loadings=True, **KW
+    )
     pd.testing.assert_frame_equal(adata.uns["sd"]["results"], base.results)
     assert adata.varm["sd_beta_hat"].shape == (adata.n_vars, 3)
     path = tmp_path / "x.h5ad"
@@ -97,7 +99,11 @@ def test_polars_meta(sim, base):
     pl = pytest.importorskip("polars")
     m = sim["meta"]
     meta = pl.DataFrame(
-        {"response": m["response"].to_numpy(), "patient": m["patient"].astype(str).tolist(), "clusters": m["clusters"].tolist()}
+        {
+            "response": m["response"].to_numpy(),
+            "patient": m["patient"].astype(str).tolist(),
+            "clusters": m["clusters"].tolist(),
+        }
     )
     res = scdist.scdist_matrix(sim["Y"], meta, "response", "clusters", "patient", **KW)
     pd.testing.assert_frame_equal(res.results, base.results)

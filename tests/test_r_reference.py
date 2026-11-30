@@ -22,8 +22,8 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-
 from r_bridge import SCENARIOS, load_reference, make_dataset, pixi_executable, run_r, scenario_meta, scenario_weights
+
 from scdist import scdist_matrix
 
 N_POST = 200_000

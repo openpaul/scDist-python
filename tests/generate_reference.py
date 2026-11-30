@@ -17,7 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from r_bridge import DATA_DIR, SCENARIOS, run_r, save_dataset  # noqa: E402
+from r_bridge import DATA_DIR, SCENARIOS, run_r, save_dataset
 
 
 def main(names: list[str]) -> None:

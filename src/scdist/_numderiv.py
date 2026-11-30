@@ -67,9 +67,7 @@ def hessian(
                 e[j] += h[j]
                 f1 = func(x + e)
                 f2 = func(x - e)
-                da[k] = (
-                    f1 - 2 * f0 + f2 - hdiag[i] * h[i] ** 2 - hdiag[j] * h[j] ** 2
-                ) / (2 * h[i] * h[j])
+                da[k] = (f1 - 2 * f0 + f2 - hdiag[i] * h[i] ** 2 - hdiag[j] * h[j] ** 2) / (2 * h[i] * h[j])
                 h = h / v
             H[i, j] = H[j, i] = _richardson(da, r)
     return H

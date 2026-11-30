@@ -9,16 +9,18 @@ from scdist import _ash, _lmm, _mixsqp, _numderiv
 
 
 def test_numderiv_hessian_jacobian():
-    f = lambda x: np.exp(x[0]) * np.sin(x[1]) + x[0] ** 2 * x[1]  # noqa: E731
+    f = lambda x: np.exp(x[0]) * np.sin(x[1]) + x[0] ** 2 * x[1]
     x = np.array([0.3, 1.1])
     H = _numderiv.hessian(f, x)
     a, b = x
     H_true = np.array(
-        [[np.exp(a) * np.sin(b) + 2 * b, np.exp(a) * np.cos(b) + 2 * a],
-         [np.exp(a) * np.cos(b) + 2 * a, -np.exp(a) * np.sin(b)]]
+        [
+            [np.exp(a) * np.sin(b) + 2 * b, np.exp(a) * np.cos(b) + 2 * a],
+            [np.exp(a) * np.cos(b) + 2 * a, -np.exp(a) * np.sin(b)],
+        ]
     )
     np.testing.assert_allclose(H, H_true, rtol=1e-7)
-    g = lambda x: np.array([x[0] * x[1], np.cos(x[0]), x[1] ** 3])  # noqa: E731
+    g = lambda x: np.array([x[0] * x[1], np.cos(x[0]), x[1] ** 3])
     J = _numderiv.jacobian(g, np.array([0.0, 2.0]))  # 0 triggers the eps step rule
     np.testing.assert_allclose(J, [[2.0, 0.0], [0.0, 0.0], [0.0, 12.0]], atol=1e-9)
 

@@ -20,6 +20,8 @@ from scipy import special, stats
 
 from ._mixsqp import MixSQPControl, mixsqp
 
+SQRT2 = float(np.sqrt(2))
+
 
 @dataclass
 class UniMix:
@@ -39,7 +41,7 @@ def _log1mexp(z: np.ndarray) -> np.ndarray:
     return out
 
 
-def autoselect_mixsd(x, s, mult=np.sqrt(2)):
+def autoselect_mixsd(x, s, mult=SQRT2):
     sigmaamin = np.min(s) / 10
     if np.all(x**2 <= s**2):
         sigmaamax = 8 * sigmaamin
@@ -89,7 +91,7 @@ class AshFit:
         return post_sample(self.fitted_g, self.x, self.s, nsamp, rng)
 
 
-def ash(betahat, sebetahat, *, nullweight: float = 10.0, gridmult: float = np.sqrt(2)) -> AshFit:
+def ash(betahat, sebetahat, *, nullweight: float = 10.0, gridmult: float = SQRT2) -> AshFit:
     x = np.asarray(betahat, dtype=float)
     s = np.asarray(sebetahat, dtype=float)
     if s.ndim == 0:

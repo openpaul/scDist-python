@@ -43,7 +43,9 @@ plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.r
 print("scdist", scdist.__version__)
 print("R side:", load_reference("re_basic")["versions"])"""
     ),
-    nbf.v4.new_markdown_cell("## 1. Reference scenarios\n\nRun Python on every scenario with the same draw counts as the R references (2e5 posterior, 1e6 Monte Carlo)."),
+    nbf.v4.new_markdown_cell(
+        "## 1. Reference scenarios\n\nRun Python on every scenario with the same draw counts as the R references (2e5 posterior, 1e6 Monte Carlo)."
+    ),
     nbf.v4.new_code_cell(
         """def run_py(sc, n_post=200_000, n_mc=1_000_000, seed=0):
     Y, meta = make_dataset(sc.dataset)

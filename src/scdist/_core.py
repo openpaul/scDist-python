@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import warnings
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -279,7 +279,11 @@ def scdist_matrix(
         Store per-cluster PC scores and cell indices in ``vals``.
     """
     fixed = [fixed_effects] if isinstance(fixed_effects, str) else list(fixed_effects)
-    random = [] if random_effects is None else ([random_effects] if isinstance(random_effects, str) else list(random_effects))
+    random = (
+        []
+        if random_effects is None
+        else ([random_effects] if isinstance(random_effects, str) else list(random_effects))
+    )
     if not fixed:
         raise ValueError("at least one fixed effect (the condition) is required")
     n_cells, G = X.shape
@@ -348,7 +352,17 @@ def scdist_matrix(
         )
         vals[lab] = cf
         rows.append(
-            (lab, cf.dist_post_med, cf.dist_post_lb, cf.dist_post_ub, cf.p_sum, cf.dist_sq_hat, cf.dist_sq_se, cf.p_max, cf.n_cells)
+            (
+                lab,
+                cf.dist_post_med,
+                cf.dist_post_lb,
+                cf.dist_post_ub,
+                cf.p_sum,
+                cf.dist_sq_hat,
+                cf.dist_sq_se,
+                cf.p_max,
+                cf.n_cells,
+            )
         )
 
     res = pd.DataFrame(

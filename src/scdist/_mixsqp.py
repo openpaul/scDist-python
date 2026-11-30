@@ -130,9 +130,7 @@ def _line_search(f, L, w, z, g, x, y, e, suffdecr, beta, amin):
     while True:
         xnew = a * y + (1 - a) * x
         fnew = _objective(L, w, xnew, z, e)
-        if xnew.min() >= 0 and (
-            fnew + xnew.sum() <= f + x.sum() + suffdecr * a * np.dot(y - x, g + 1)
-        ):
+        if xnew.min() >= 0 and (fnew + xnew.sum() <= f + x.sum() + suffdecr * a * np.dot(y - x, g + 1)):
             return xnew
         if a * beta < amin:
             a = amin
@@ -213,9 +211,7 @@ def mixsqp(L, w=None, x0=None, control: MixSQPControl | None = None):
             ctl.convtol_activeset,
             ctl.identity_contrib_increase,
         )
-        x = _line_search(
-            f, L, w, z, g, x, y, eps, ctl.suffdecr_linesearch, ctl.stepsizereduce, ctl.minstepsize
-        )
+        x = _line_search(f, L, w, z, g, x, y, eps, ctl.suffdecr_linesearch, ctl.stepsizereduce, ctl.minstepsize)
     if not converged:
         warnings.warn("mixsqp failed to converge within the iteration limit", stacklevel=2)
     x = x / x.sum()

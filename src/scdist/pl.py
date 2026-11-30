@@ -42,9 +42,13 @@ def dist_plot(obj, key: str = "scdist", ax=None):
     ax = _ax(ax, (5, 0.35 * len(res) + 1.5))
     y = np.arange(len(res))
     ax.errorbar(
-        res["dist"], y,
+        res["dist"],
+        y,
         xerr=[res["dist"] - res["ci_low"], res["ci_high"] - res["dist"]],
-        fmt="none", ecolor="black", capsize=3, lw=1,
+        fmt="none",
+        ecolor="black",
+        capsize=3,
+        lw=1,
     )
     ax.scatter(res["dist"], y, color="red", zorder=3)
     ax.set_yticks(y, res.index)
@@ -107,7 +111,9 @@ def dist_genes(obj, cluster, key: str = "scdist", num_genes: int = 5, ax=None):
     color[low], color[high] = "blue", "red"
     ax.scatter(bh, jitter, c=list(color), alpha=0.6, s=12)
     for i in np.concatenate([low, high]):
-        ax.annotate(res.gene_names[i], (bh[i], jitter[i]), textcoords="offset points", xytext=(0, 6), fontsize=8, ha="center")
+        ax.annotate(
+            res.gene_names[i], (bh[i], jitter[i]), textcoords="offset points", xytext=(0, 6), fontsize=8, ha="center"
+        )
     ax.set_yticks([])
     ax.set_xlabel("Condition difference")
     ax.set_title(str(cluster))
