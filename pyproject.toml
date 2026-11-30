@@ -37,6 +37,12 @@ dev = [
     "h5py>=3.9,<4",
     "polars>=1.0,<2",
 ]
+notebook = [
+    "ipykernel>=6.25,<8",
+    "matplotlib>=3.7,<4",
+    "nbconvert>=7.10,<8",
+    "nbformat>=5.9,<6",
+]
 
 [build-system]
 requires = ["hatchling>=1.26"]
