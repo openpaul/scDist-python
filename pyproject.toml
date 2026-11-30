@@ -1,0 +1,49 @@
+[project]
+name = "scdist"
+version = "0.1.0"
+description = "Python port of scDist: robust identification of perturbed cell types in single-cell RNA-seq (Nicol et al., 2024)."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [{ name = "scdist-python contributors" }]
+keywords = ["single-cell", "scRNA-seq", "scanpy", "anndata", "differential-abundance", "mixed-models"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+    "Intended Audience :: Science/Research",
+]
+dependencies = [
+    "numpy>=1.26,<3",
+    "scipy>=1.11,<2",
+    "pandas>=2.1,<4",
+    "anndata>=0.10,<1",
+]
+
+[project.optional-dependencies]
+plot = ["matplotlib>=3.7,<4"]
+
+[project.urls]
+Upstream = "https://github.com/phillipnicol/scDist"
+Paper = "https://doi.org/10.1038/s41467-024-51649-3"
+
+[dependency-groups]
+dev = [
+    "pytest>=8,<10",
+    "matplotlib>=3.7,<4",
+    "h5py>=3.9,<4",
+]
+
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/scdist"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "r: live comparison against the R implementation (needs pixi + the r-reference environment)",
+]
+addopts = "-ra"
