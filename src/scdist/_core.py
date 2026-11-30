@@ -99,6 +99,18 @@ def _design_matrix(cols: list[tuple[str, _Column]], idx: np.ndarray) -> tuple[np
     return np.hstack(parts), names
 
 
+def _contrast(name: str, col: _Column, idx: np.ndarray | None = None) -> tuple[str, list]:
+    """Label of the reported effect (design column 2) and the levels present."""
+    if col.numeric:
+        return f"{name} (per unit)", []
+    v = col.values if idx is None else col.values[idx]
+    present = set(v.tolist())
+    levels = [lv for lv in col.levels if lv in present]
+    if len(levels) < 2:
+        return "", levels
+    return f"{levels[1]} vs {levels[0]}", levels
+
+
 def _make_formula(fixed: Sequence[str], random: Sequence[str]) -> str:
     rhs = list(fixed) + [f"(1|{r})" for r in random]
     return "y~" + ("+".join(rhs) if rhs else "1")
@@ -341,6 +353,15 @@ def scdist_matrix(
     rng = random_state if isinstance(random_state, np.random.Generator) else np.random.default_rng(random_state)
 
     fixed_cols = [(f, _get_column(meta, f)) for f in fixed]
+    contrast, cond_levels = _contrast(*fixed_cols[0])
+    if len(cond_levels) > 2:
+        warnings.warn(
+            f"condition {fixed[0]!r} has {len(cond_levels)} levels {cond_levels}; only {contrast!r} is tested "
+            f"(second level vs the reference). The other levels are included in the model but not compared. "
+            "To choose the comparison, make the column a pandas Categorical with the desired order, "
+            "or subset to two levels.",
+            stacklevel=2,
+        )
     random_cols = [(r, _get_column(meta, r)) for r in random]
     cl = _get_column(meta, clusters)
     cl_values = cl.values
@@ -374,6 +395,13 @@ def scdist_matrix(
             )
             skipped[lab] = "only one sampled level for a fixed or random effect"
             continue
+        ct_contrast, _ = _contrast(fixed[0], fixed_cols[0][1], idx)
+        if ct_contrast != contrast:
+            warnings.warn(
+                f"cluster {lab}: a level of {fixed[0]!r} is missing, so {ct_contrast!r} is tested "
+                f"instead of {contrast!r}.",
+                stacklevel=2,
+            )
         V, scores, sdev = _pca(Xs, d)
         if weights is not None:
             # R: pca$x <- normalized_counts.sub %*% (rotation * sqrt(weights)); uncentred
@@ -400,16 +428,18 @@ def scdist_matrix(
                 cf.dist_sq_se,
                 cf.p_max,
                 cf.n_cells,
+                ct_contrast,
             )
         )
 
     res = pd.DataFrame(
-        rows, columns=["cluster", *RESULT_COLUMNS, "dist_sq_hat", "dist_sq_se", "p_max", "n_cells"]
+        rows, columns=["cluster", *RESULT_COLUMNS, "dist_sq_hat", "dist_sq_se", "p_max", "n_cells", "contrast"]
     ).set_index("cluster")
     res.index = res.index.astype(str)
     res.index.name = None
     res.insert(4, "fdr", _bh(res["pval"].to_numpy()))
     params = dict(
+        contrast=contrast,
         fixed_effects=fixed,
         random_effects=random,
         clusters=clusters,

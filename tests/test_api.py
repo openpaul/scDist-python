@@ -218,3 +218,42 @@ def test_nonfinite_values_give_clear_error(sim, as_sparse):
     genes = [f"gene{i}" for i in range(Y.shape[1])]
     with pytest.raises(ValueError, match=r"3 gene\(s\): gene3, gene7, gene9.*filter_genes"):
         scdist.scdist_matrix(X, sim["meta"], "response", "clusters", gene_names=genes, **KW)
+
+
+def _three_level_meta(sim):
+    m = sim["meta"].copy()
+    pat = m["patient"].astype(str).astype(int)
+    m["disease"] = np.select([pat <= 3, pat <= 5], ["healthy", "mild"], "severe")
+    return m
+
+
+def test_multilevel_condition_warns_and_reports_contrast(sim):
+    m = _three_level_meta(sim)
+    with pytest.warns(UserWarning, match=r"has 3 levels .*only 'mild vs healthy' is tested"):
+        res = scdist.scdist_matrix(sim["Y"], m, "disease", "clusters", "patient", **KW)
+    assert set(res.results["contrast"]) == {"mild vs healthy"}
+    assert res.params["contrast"] == "mild vs healthy"
+    m["disease"] = pd.Categorical(m["disease"], categories=["severe", "healthy", "mild"])
+    with pytest.warns(UserWarning, match="'healthy vs severe'"):
+        res = scdist.scdist_matrix(sim["Y"], m, "disease", "clusters", "patient", **KW)
+    assert set(res.results["contrast"]) == {"healthy vs severe"}
+
+
+def test_missing_level_in_one_cluster_warns(sim):
+    m = _three_level_meta(sim)
+    keep = ~((m["clusters"] == "b") & (m["disease"] == "mild")).to_numpy()
+    with pytest.warns(UserWarning, match=r"cluster b: .*'severe vs healthy' is tested instead of 'mild vs healthy'"):
+        res = scdist.scdist_matrix(sim["Y"][keep], m[keep], "disease", "clusters", "patient", **KW)
+    assert res.results.loc["b", "contrast"] == "severe vs healthy"
+    assert res.results.loc["a", "contrast"] == "mild vs healthy"
+
+
+def test_two_level_and_numeric_condition_do_not_warn(sim):
+    m = sim["meta"].copy()
+    m["cond"] = np.where(m["response"] == 1, "ctrl", "stim")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        r1 = scdist.scdist_matrix(sim["Y"], m, "cond", "clusters", "patient", **KW)
+        r2 = scdist.scdist_matrix(sim["Y"], m, "response", "clusters", "patient", **KW)
+    assert set(r1.results["contrast"]) == {"stim vs ctrl"}
+    assert set(r2.results["contrast"]) == {"response (per unit)"}

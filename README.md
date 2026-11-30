@@ -115,9 +115,13 @@ Bugs found in the R code (`pixi run --manifest-path r-reference/pixi.toml bugs` 
 
 Other notes:
 
-- The PCA is an exact SVD (or ARPACK for large clusters) instead of irlba. PC signs are made deterministic.
-- For a categorical condition with more than two levels, both versions report the effect of the first
-  non-reference level only (R takes coefficient row 2).
+- The PCA is an exact SVD (or a top-d eigendecomposition for large clusters) instead of irlba. PC signs are
+  made deterministic.
+- For a categorical condition with more than two levels, both versions test only the second level against
+  the reference (R takes coefficient row 2). R does this silently. Here it raises a warning, and the
+  `contrast` column of the results says which comparison was made. The same applies to a cell type that is
+  missing a level. To choose the comparison, make the condition a pandas Categorical with the desired order,
+  or subset to two levels.
 - `scDist_tree`, `featureImportance` and `condition_v_celltype_distance` (Seurat and ggplot specific) are not
   ported. `sim_data` ports `simData`.
 
