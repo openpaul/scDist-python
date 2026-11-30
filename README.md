@@ -33,16 +33,19 @@ import scanpy as sc
 import scdist
 
 # adata.X: normalised expression (e.g. log1p, or scaled / Pearson residuals)
-# adata.obs: condition, patient/sample id and cell type annotation
+# adata.obs: condition (two groups), patient/sample id and cell type annotation
 scdist.tl.scdist(
     adata,
     fixed_effects="condition",  # first entry is the condition of interest; more columns = covariates
     clusters="cell_type",
     random_effects="patient",  # optional; one or more random intercepts
+    reference="healthy",  # baseline group; otherwise the first level alphabetically
     d=20,  # number of PCs per cell type
 )
 
 adata.uns["scdist"]["results"]  # one row per cell type
+scdist.to_obs(adata)  # adds obs["scdist_dist"]
+sc.pl.umap(adata, color="scdist_dist")
 scdist.pl.dist_plot(adata)
 scdist.pl.fdr_dist_plot(adata)
 scdist.pl.dist_genes(adata, "CD8 T")
@@ -55,6 +58,7 @@ The results table has these columns:
 | `dist`, `ci_low`, `ci_high` | posterior median and 95% interval of the distance | `Dist.`, `95% CI (low/upper)` |
 | `pval`, `fdr` | Monte Carlo p-value and its Benjamini-Hochberg adjustment | `p.val` |
 | `dist_sq_hat`, `dist_sq_se` | moment estimate of the squared distance and its standard error | `vals$D.hat`, `vals$D.se` |
+| `contrast` | the comparison made, e.g. `disease vs healthy` | |
 
 `adata.varm["scdist_beta_hat"]` holds the per-gene condition differences for each cell type (R `beta.hat`).
 `scdist.get_result(adata)` returns all per-cell-type details. Without AnnData, use
@@ -117,11 +121,8 @@ Other notes:
 
 - The PCA is an exact SVD (or a top-d eigendecomposition for large clusters) instead of irlba. PC signs are
   made deterministic.
-- For a categorical condition with more than two levels, both versions test only the second level against
-  the reference (R takes coefficient row 2). R does this silently. Here it raises a warning, and the
-  `contrast` column of the results says which comparison was made. The same applies to a cell type that is
-  missing a level. To choose the comparison, make the condition a pandas Categorical with the desired order,
-  or subset to two levels.
+- The condition must have two groups (or be numeric). With more levels, R silently tests only the second
+  level against the first. Here it is an error, so subset to the two groups you want to compare.
 - `scDist_tree`, `featureImportance` and `condition_v_celltype_distance` (Seurat and ggplot specific) are not
   ported. `sim_data` ports `simData`.
 
