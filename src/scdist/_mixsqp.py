@@ -14,6 +14,7 @@ import warnings
 from dataclasses import dataclass
 
 import numpy as np
+from scipy import linalg
 
 
 @dataclass
@@ -78,14 +79,17 @@ def _activeset_searchdir(H, y, ainc):
     eye = np.eye(n)
     while True:
         B = H + a * eye
-        if a * ainc > amax:
-            break
         try:
-            np.linalg.cholesky(B)
-            break
+            # Solve with the Cholesky factor (as the C++ reference does).  H is
+            # often numerically rank-deficient; a general LU solve on B can hit
+            # an exact zero pivot even when Cholesky succeeds, depending on the
+            # BLAS kernels (seen on x86 OpenBLAS but not on ARM).
+            return linalg.cho_solve(linalg.cho_factor(B, lower=True, check_finite=False), -y, check_finite=False)
         except np.linalg.LinAlgError:
+            if a * ainc > amax:
+                break
             a = a0 if a <= 0 else a * ainc
-    return np.linalg.solve(B, -y)
+    return np.linalg.lstsq(B, -y, rcond=None)[0]
 
 
 def _activesetqp(H, g, y, maxiter, zerosearchdir, tol, ainc):
