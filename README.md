@@ -14,14 +14,14 @@ This is an unofficial port and is not affiliated with the original authors. Plea
 Releases are published on GitHub only, not on PyPI.
 
 ```bash
-pip install "scdist @ git+https://github.com/openpaul/scDist-python.git@v0.3.0"
+pip install "scdist @ git+https://github.com/openpaul/scDist-python.git@v0.3.1"
 ```
 
 With pixi (`pixi.toml`, or `[tool.pixi]` in `pyproject.toml`):
 
 ```toml
 [pypi-dependencies]
-scdist = { git = "https://github.com/openpaul/scDist-python", rev = "v0.3.0" }
+scdist = { git = "https://github.com/openpaul/scDist-python", rev = "v0.3.1" }
 ```
 
 Requires Python >= 3.11. Plotting needs matplotlib (the `scdist[plot]` extra).
